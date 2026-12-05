@@ -14,6 +14,8 @@ public:
 
     void insert(std::uint32_t key);
     void for_each(const std::function<void(std::uint32_t)>& visit) const;
+    std::optional<std::uint32_t> successor(std::uint32_t key) const;
+    std::optional<std::uint32_t> predecessor(std::uint32_t key) const;
 
 private:
     friend struct VanEmdeBoasTest;
@@ -25,6 +27,8 @@ private:
 
     void insert(Record record);
     void for_each_record(const std::function<void(Record)>& visit) const;
+    std::uint32_t min_key() const noexcept;
+    std::uint32_t max_key() const noexcept;
 
     const SimpleTabulation& hash_;
     unsigned bits_;

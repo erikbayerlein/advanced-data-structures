@@ -97,3 +97,60 @@ void VanEmdeBoas::for_each_record(const std::function<void(Record)>& visit) cons
         });
     });
 }
+
+std::optional<std::uint32_t> VanEmdeBoas::successor(std::uint32_t key) const {
+    if (bits_ == 1) {
+        if (key == 0 && base_counts_[1] != 0) return 1;
+        return std::nullopt;
+    }
+    if (!minimum_ || key >= maximum_) return std::nullopt;
+    if (key < minimum_->key) return minimum_->key;
+
+    // Com min <= key < max, o máximo está em um cluster, então o resumo existe e há resposta.
+    assert(summary_);
+    const unsigned low_bits = bits_ / 2;
+    const std::uint32_t index = key >> low_bits;
+    const std::uint32_t low = key & ((std::uint32_t{1} << low_bits) - 1);
+    if (const auto* cluster = clusters_.find(index); cluster && low < cluster->max_key()) {
+        return (index << low_bits) | *cluster->successor(low);
+    }
+    const auto next = summary_->successor(index);
+    assert(next);
+    const auto* next_cluster = clusters_.find(*next);
+    assert(next_cluster);
+    return (*next << low_bits) | next_cluster->min_key();
+}
+
+std::optional<std::uint32_t> VanEmdeBoas::predecessor(std::uint32_t key) const {
+    if (bits_ == 1) {
+        if (key == 1 && base_counts_[0] != 0) return 0;
+        return std::nullopt;
+    }
+    if (!minimum_ || key <= minimum_->key) return std::nullopt;
+    if (key > maximum_) return maximum_;
+
+    assert(summary_);
+    const unsigned low_bits = bits_ / 2;
+    const std::uint32_t index = key >> low_bits;
+    const std::uint32_t low = key & ((std::uint32_t{1} << low_bits) - 1);
+    if (const auto* cluster = clusters_.find(index); cluster && low > cluster->min_key()) {
+        return (index << low_bits) | *cluster->predecessor(low);
+    }
+    // O mínimo não fica em cluster algum, então o resumo pode não ter índice anterior a ele.
+    const auto previous = summary_->predecessor(index);
+    if (!previous) return minimum_->key;
+    const auto* previous_cluster = clusters_.find(*previous);
+    assert(previous_cluster);
+    return (*previous << low_bits) | previous_cluster->max_key();
+}
+
+std::uint32_t VanEmdeBoas::min_key() const noexcept {
+    // A folha não usa minimum_. Seu mínimo vem das contagens.
+    if (bits_ == 1) return base_counts_[0] != 0 ? 0 : 1;
+    assert(minimum_);
+    return minimum_->key;
+}
+
+std::uint32_t VanEmdeBoas::max_key() const noexcept {
+    return maximum_;
+}
