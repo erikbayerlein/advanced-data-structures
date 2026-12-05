@@ -51,6 +51,15 @@ std::optional<Command> parse_command(const std::string& line) {
     return Command{operation, key};
 }
 
+void print_neighbor(const std::string& line, std::optional<std::uint32_t> neighbor, const char* absent) {
+    std::cout << line << '\n';
+    if (neighbor) {
+        std::cout << *neighbor << '\n';
+    } else {
+        std::cout << absent << '\n';
+    }
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -99,9 +108,13 @@ int main(int argc, char* argv[]) {
                     return 2;
                 }
                 break;
-            case Operation::Remove:
             case Operation::Successor:
+                print_neighbor(line, tree.successor(command->key), "inf");
+                break;
             case Operation::Predecessor:
+                print_neighbor(line, tree.predecessor(command->key), "-inf");
+                break;
+            case Operation::Remove:
                 std::cerr << "operação ainda indisponível na linha " << line_number << '\n';
                 return 2;
         }

@@ -3,8 +3,12 @@
 #include <cassert>
 #include <cstdint>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <memory>
+#include <optional>
+#include <random>
+#include <set>
 #include <stdexcept>
 #include <vector>
 
@@ -51,6 +55,91 @@ void check_collisions_and_growth(const SimpleTabulation& hash) {
         }
         assert(!view.find(colliders[i + 1]));
     }
+}
+
+std::optional<std::uint32_t> expected_successor(const std::set<std::uint32_t>& keys, std::uint32_t key) {
+    const auto next = keys.upper_bound(key);
+    if (next == keys.end()) return std::nullopt;
+    return *next;
+}
+
+std::optional<std::uint32_t> expected_predecessor(const std::set<std::uint32_t>& keys, std::uint32_t key) {
+    const auto next = keys.lower_bound(key);
+    if (next == keys.begin()) return std::nullopt;
+    return *std::prev(next);
+}
+
+std::vector<std::uint32_t> query_points(const std::set<std::uint32_t>& keys, std::uint64_t universe) {
+    std::vector<std::uint32_t> points;
+    if (universe <= 256) {
+        for (std::uint64_t key = 0; key < universe; ++key) points.push_back(static_cast<std::uint32_t>(key));
+        return points;
+    }
+    // Em universos grandes, os vizinhos imediatos das chaves cobrem todas as fronteiras de cluster ocupadas.
+    points = {0, static_cast<std::uint32_t>(universe - 1)};
+    for (const auto key : keys) {
+        points.push_back(key);
+        if (key != 0) points.push_back(key - 1);
+        if (key != universe - 1) points.push_back(key + 1);
+    }
+    return points;
+}
+
+void check_queries(const VanEmdeBoas& tree, const std::set<std::uint32_t>& keys, std::uint64_t universe) {
+    for (const auto key : query_points(keys, universe)) {
+        assert(tree.successor(key) == expected_successor(keys, key));
+        assert(tree.predecessor(key) == expected_predecessor(keys, key));
+    }
+}
+
+void check_against_sorted_set(const SimpleTabulation& hash, unsigned bits, std::uint32_t key_mask) {
+    const std::uint64_t universe = std::uint64_t{1} << bits;
+    std::mt19937_64 random(bits);
+    VanEmdeBoas tree(hash, bits);
+    std::set<std::uint32_t> keys;
+    check_queries(tree, keys, universe);
+    for (int round = 0; round < 200; ++round) {
+        const auto key = static_cast<std::uint32_t>(random()) & key_mask;
+        tree.insert(key);
+        keys.insert(key);
+        check_queries(tree, keys, universe);
+    }
+}
+
+void check_successor(const SimpleTabulation& hash) {
+    constexpr auto largest = std::numeric_limits<std::uint32_t>::max();
+    VanEmdeBoas tree(hash);
+    assert(!tree.successor(0) && !tree.successor(largest));
+
+    for (const auto key : {0u, 65534u, 65535u, 65536u, 65536u, 65538u, 131072u, largest}) tree.insert(key);
+    assert(tree.successor(0) == 65534u);
+    assert(tree.successor(65534) == 65535u);
+    assert(tree.successor(65535) == 65536u);
+    assert(tree.successor(65536) == 65538u);
+    assert(tree.successor(65537) == 65538u);
+    assert(tree.successor(65538) == 131072u);
+    assert(tree.successor(131072) == largest);
+    assert(!tree.successor(largest));
+}
+
+void check_predecessor(const SimpleTabulation& hash) {
+    constexpr auto largest = std::numeric_limits<std::uint32_t>::max();
+    VanEmdeBoas tree(hash);
+    assert(!tree.predecessor(0) && !tree.predecessor(largest));
+
+    for (const auto key : {0u, 65535u, 65536u, 65536u, 65538u, largest}) tree.insert(key);
+    assert(!tree.predecessor(0));
+    assert(tree.predecessor(1) == 0u);
+    assert(tree.predecessor(65536) == 65535u);
+    assert(tree.predecessor(65537) == 65536u);
+    assert(tree.predecessor(65538) == 65536u);
+    assert(tree.predecessor(largest) == 65538u);
+
+    VanEmdeBoas without_largest(hash);
+    for (const auto key : {7u, 65536u, 65536u}) without_largest.insert(key);
+    assert(!without_largest.predecessor(7));
+    assert(without_largest.predecessor(8) == 7u);
+    assert(without_largest.predecessor(largest) == 65536u);
 }
 
 }  // namespace
@@ -136,6 +225,43 @@ struct VanEmdeBoasTest {
         check_overflow(leaf, 1);
         assert(leaf.base_counts_[0] == 1 && leaf.base_counts_[1] == limit);
     }
+
+    static void check_external_minimum(const SimpleTabulation& hash) {
+        // O mínimo fica fora dos clusters, então o resumo não tem índice anterior a oferecer.
+        VanEmdeBoas tree(hash);
+        for (const auto key : {5u, 65536u, 65536u}) tree.insert(key);
+        check_order(*tree.summary_, {1});
+        assert(tree.predecessor(65536) == 5u);
+        assert(tree.predecessor(65537) == 65536u);
+        assert(!tree.predecessor(5));
+
+        VanEmdeBoas same_index(hash);
+        for (const auto key : {3u, 9u}) same_index.insert(key);
+        check_order(*same_index.summary_, {0});
+        assert(same_index.predecessor(9) == 3u);
+        assert(same_index.predecessor(10) == 9u);
+        assert(same_index.successor(3) == 9u);
+    }
+
+    static void check_queries_keep_layout(const SimpleTabulation& hash) {
+        constexpr auto largest = std::numeric_limits<std::uint32_t>::max();
+        VanEmdeBoas tree(hash);
+        for (const auto key : {0u, 65536u, largest}) tree.insert(key);
+        const auto* summary = tree.summary_.get();
+        const auto size = tree.clusters_.size();
+        const auto capacity = tree.clusters_.capacity();
+
+        // Os índices 2 e 32768 não têm cluster. Consultá-los não pode criar filhos.
+        assert(tree.successor(131072) == largest);
+        assert(tree.predecessor(131072) == 65536u);
+        assert(tree.successor(2147483648u) == largest);
+        assert(tree.predecessor(2147483648u) == 65536u);
+
+        assert(tree.summary_.get() == summary);
+        assert(tree.clusters_.size() == size && tree.clusters_.capacity() == capacity);
+        assert(!tree.clusters_.find(2) && !tree.clusters_.find(32768));
+        check_order(*summary, {1, 65535});
+    }
 };
 
 int main() {
@@ -144,6 +270,16 @@ int main() {
     VanEmdeBoasTest::check_layout(hash);
     VanEmdeBoasTest::check_multiplicities(hash);
     VanEmdeBoasTest::check_count_limits(hash);
+    VanEmdeBoasTest::check_external_minimum(hash);
+    VanEmdeBoasTest::check_queries_keep_layout(hash);
+    check_successor(hash);
+    check_predecessor(hash);
+    check_against_sorted_set(hash, 1, 0x1);
+    check_against_sorted_set(hash, 2, 0x3);
+    check_against_sorted_set(hash, 3, 0x7);
+    check_against_sorted_set(hash, 5, 0x1f);
+    check_against_sorted_set(hash, 8, 0xff);
+    check_against_sorted_set(hash, 32, 0xc003c00f);
 
     VanEmdeBoas leaf(hash, 1);
     leaf.insert(1);
