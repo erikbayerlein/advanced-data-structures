@@ -1,6 +1,6 @@
 # Repasse de implementação do trabalho de Graduação de van Emde Boas
 
-**Estado em 25/11/2026.** As etapas 01 a 03 foram concluídas e validadas. O executável lê `INPUT` e executa `INC` e `IMP` para um multiconjunto de chaves de 32 bits. A próxima etapa é [implementar o sucessor estrito na issue #14](https://github.com/erikbayerlein/advanced-data-structures/issues/14).
+**Estado em 07/12/2026.** As etapas 01 a 07 foram concluídas e validadas. O executável lê `INPUT` e executa `INC`, `REM`, `SUC`, `PRE` e `IMP` para um multiconjunto de chaves de 32 bits, com suíte automatizada cobrindo os oito testes oficiais byte a byte e regressão diferencial em Linux. A próxima etapa é [verificar invariantes, espaço linear e custos na issue #18](https://github.com/erikbayerlein/advanced-data-structures/issues/18).
 
 - [GitHub Project advanced-data-structures](https://github.com/users/erikbayerlein/projects/6) e [repositório das issues](https://github.com/erikbayerlein/advanced-data-structures/issues)
 - [Enunciado](TRABALHO.md), [regras de entrega](README.md) e [pares de teste oficiais](testes/)
@@ -50,31 +50,31 @@ A aula descreve a tabela esparsa com acesso constante com alta probabilidade na 
 
 **Como verificar.** `make test` compara `9, 9` antes da troca de mínimo e `1, 9, 9, 9` depois. A suíte também verifica duplicatas em `0` e `4294967295`, os dois contadores da base, o limite de `uint64_t` e as invariantes de alocação. Uma chave repetida 10 mil vezes permanece num nó sem filhos nem resumo. Repetir chaves com a tabela na metade da capacidade mantém seus quatro clusters e seus oito slots.
 
-## O que falta fazer, em ordem
-
 ### 04. [#14 — Implementar sucessor estrito](https://github.com/erikbayerlein/advanced-data-structures/issues/14)
 
-**Como fazer.** Na base de 1 bit, consulte `base_counts_` para determinar presença. Nos nós internos, `minimum_` contém o registro do menor valor. Use `N < min` e `N >= max` para decidir as fronteiras. Escolha procurar no cluster se seu máximo local é maior que o resíduo. Caso contrário, encontre o próximo índice no resumo e use o mínimo do filho correspondente. Ecoe a linha e imprima `inf` quando ausente.
+**Feito.** `van_emde_boas.cpp` implementa `successor` como método `const` retornando `std::optional<std::uint32_t>`, sem aritmética `N + 1` e sem materializar clusters ausentes (usando apenas `ClusterTable::find`). Na base de 1 bit consulta `base_counts_`; nos nós internos resolve vazio, `N >= max` e `N < min` em `O(1)` e desce no máximo uma vez por nível (no cluster atual ou no resumo, compondo com `min_key()`/`max_key()`). `main.cpp` ecoa a linha original e imprime o sucessor ou `inf` via `print_neighbor`.
 
-**Como testar.** Com `{0, 65534, 65535, 65536, 65536, 65538, 131072, 4294967295}`, `SUC 65534`, `SUC 65535`, `SUC 65536` e `SUC 4294967295` devolvem `65535`, `65536`, `65538` e `inf`. Compare `teste03` integralmente. A consulta também precisa funcionar com limiar ausente, como `65537`.
+**Como verificar.** `make test` compara `teste03` a `teste07` byte a byte, executa o cenário `fronteiras-clusters-espacos` (`{0, 65534, 65535, 65536, 65536, 65538, 131072, 4294967295}`, inclusive chave ausente `65537` e limite `4294967295`), consultas em árvore vazia, verificação de que consultas preservam o layout (`check_queries_keep_layout`) e comparação com o oráculo `MultisetOracle` (`std::map`) em larguras 1, 2, 3, 5, 8 e 32. `test_veb` também passou sob ASan e UBSan com `-Wall -Wextra -Wpedantic`.
 
 ### 05. [#15 — Implementar predecessor estrito](https://github.com/erikbayerlein/advanced-data-structures/issues/15)
 
-**Como fazer.** Use `N <= min` para ausência e `N > max` para retornar o máximo. Se o cluster atual não oferece resposta, busque o índice anterior no resumo e use seu máximo. Sem índice anterior, retorne o mínimo externo quando ele for menor que `N`. Ecoe a linha e imprima `-inf` quando ausente.
+**Feito.** `van_emde_boas.cpp` implementa `predecessor` como método `const` retornando `std::optional<std::uint32_t>`, sem subtrair `1` da chave e sem materializar filhos. Trata a base de 1 bit, vazio, `N <= min`, `N > max`, descida no cluster atual, salto ao cluster anterior via resumo e retorno do mínimo externo (`minimum_->key`) quando o resumo não possui índice anterior. `main.cpp` ecoa a linha original e imprime o predecessor ou `-inf`.
 
-**Como testar.** Com `{0, 65535, 65536, 65536, 65538, 4294967295}`, `PRE 0`, `PRE 1`, `PRE 65536`, `PRE 65538` e `PRE 4294967295` devem devolver `-inf`, `0`, `65535`, `65536` e `65538`. As etapas 04 e 05 podem ser implementadas em paralelo depois da 03.
+**Como verificar.** `make test` valida `teste08` integralmente byte a byte, exercita `fronteiras-clusters-espacos` (`{0, 65534, 65535, 65536, 65536, 65538, 131072, 4294967295}`), consulta acima do máximo sem `4294967295`, retorno explícito do mínimo externo (`check_external_minimum`), preservação de layout e o oráculo `MultisetOracle` (`std::map`).
 
 ### 06. [#16 — Implementar `REM`, liberação e redução de tabelas](https://github.com/erikbayerlein/advanced-data-structures/issues/16)
 
-**Como fazer.** Remova uma ocorrência ou preserve o estado se a chave está ausente. Na última ocorrência do mínimo, promova o menor registro do primeiro cluster e retire esse registro por completo do filho. Atualize `max`. Se um cluster esvaziar, apague sua entrada da tabela e seu índice do resumo. Use deslocamento para trás para fechar lacunas da sondagem e reduza o vetor pela metade abaixo do limiar. Desalocar estruturas vazias inclui devolver a capacidade retida.
+**Feito.** `cluster_table.hpp` implementa `erase` com deslocamento para trás circular, redução pela metade (*table halving*) quando a ocupação fica abaixo de `1/8` (piso `8`) e liberação integral do armazenamento via troca com vetor vazio quando `size_ == 0`. `van_emde_boas.cpp` implementa `remove` com decremento de multiplicidade, promoção integral do registro mínimo do primeiro cluster (`min_record`), atualização de `max` (com `max_key()` derivado de `base_counts_` na folha de 1 bit) e liberação de clusters e resumos vazios. `main.cpp` executa `REM` de forma silenciosa.
 
-**Como testar.** Insira `9` duas vezes e `1` uma vez. Remova `1` e confirme `9, 9`. Remova `9` duas vezes, imprimindo após cada remoção, e confirme `9` seguido de uma segunda linha vazia na próxima impressão. Compare `teste04` a `teste08`. No teste de tabela, use origens `6, 6, 7` em capacidade 8 e remova a primeira entrada, verificando as buscas que atravessam o fim do vetor. Cresça com chaves de partes altas distintas, reduza, esvazie e reinsira.
+**Como verificar.** `make test` valida `teste04` a `teste08` byte a byte, promoção de mínimo repetido (`9, 9`, `9`, linha vazia), remoção ausente sem mutação, origens `6, 6, 7` e `6, 7, 6` em capacidade `8`, e ciclos de crescimento até `128`, redução até `8`, liberação para `0` e reinserção.
 
 ### 07. [#17 — Automatizar a regressão funcional](https://github.com/erikbayerlein/advanced-data-structures/issues/17)
 
-**Como fazer.** Crie uma instrução única para rodar os oito pares oficiais e comparar o `stdout` byte a byte. Adicione cenários próprios com saída explícita e compare sequências variadas com um oráculo de multiconjunto que só existe nos testes.
+**Feito.** `make test` executa em comando único `test_cli.sh` e `test_veb`: os oito pares oficiais (`teste01` a `teste08`) comparados byte a byte via `cmp -s` e `diff -u` com reporte do primeiro caso com falha, cenários próprios cobrindo os cinco comandos, limites `0` e `4294967295`, silêncio de `INC`/`REM` e caminhos com espaços, além de regressão diferencial com oráculo de multiconjunto (`std::map`, restrito a `test_veb`) reprodutível por semente em memória e ponta a ponta via `make run INPUT=...`.
 
-**Como testar.** Rode a suíte em Linux. Confira `inf`, `-inf`, `, `, a linha vazia de `IMP` e a ausência de saída de `INC` e `REM`. Altere um caractere numa cópia temporária de uma expectativa para conferir que a suíte detecta erro. Use semente reproduzível nas sequências diferenciais.
+**Como verificar.** Rode `make clean && make test` em macOS e em container Alpine Linux (`g++` + GNU Make), além de ASan/UBSan com `-Wall -Wextra -Wpedantic -Werror`. Os arquivos oficiais em `testes/` permanecem intactos e o binário `programa` não contém código do oráculo.
+
+## O que falta fazer, em ordem
 
 ### 08. [#18 — Verificar invariantes e custos](https://github.com/erikbayerlein/advanced-data-structures/issues/18)
 

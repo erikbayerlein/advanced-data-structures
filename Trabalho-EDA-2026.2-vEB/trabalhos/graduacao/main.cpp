@@ -115,8 +115,8 @@ int main(int argc, char* argv[]) {
                 print_neighbor(line, tree.predecessor(command->key), "-inf");
                 break;
             case Operation::Remove:
-                std::cerr << "operação ainda indisponível na linha " << line_number << '\n';
-                return 2;
+                tree.remove(command->key);
+                break;
         }
     }
 

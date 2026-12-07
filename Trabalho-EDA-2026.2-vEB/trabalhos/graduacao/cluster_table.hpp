@@ -46,7 +46,7 @@ public:
     }
 
     void reserve_for_insert() {
-        if (size_ == slots_.size() / 2) grow();
+        if (size_ == slots_.size() / 2) rehash(slots_.empty() ? 8 : 2 * slots_.size());
     }
 
     void insert(std::uint32_t index, std::unique_ptr<Child> child) {
@@ -55,6 +55,36 @@ public:
         assert(child && !slot.child);
         slot = {index, std::move(child)};
         ++size_;
+    }
+
+    bool erase(std::uint32_t index) {
+        if (slots_.empty()) return false;
+        std::size_t gap = find_slot(slots_, index);
+        if (!slots_[gap].child) return false;
+
+        --size_;
+        if (size_ == 0) {
+            std::vector<Entry>().swap(slots_);
+            return true;
+        }
+
+        slots_[gap] = {};
+        const std::size_t mask = slots_.size() - 1;
+        std::size_t current = (gap + 1) & mask;
+        while (slots_[current].child) {
+            const std::size_t home = static_cast<std::size_t>(hash_(slots_[current].index)) & mask;
+            if (((gap - home) & mask) < ((current - home) & mask)) {
+                slots_[gap] = std::move(slots_[current]);
+                slots_[current] = {};
+                gap = current;
+            }
+            current = (current + 1) & mask;
+        }
+
+        if (slots_.size() > 8 && size_ < slots_.size() / 8) {
+            rehash(slots_.size() / 2);
+        }
+        return true;
     }
 
     std::size_t size() const noexcept { return size_; }
@@ -75,12 +105,12 @@ private:
         return position;
     }
 
-    void grow() {
-        std::vector<Entry> enlarged(slots_.empty() ? 8 : 2 * slots_.size());
+    void rehash(std::size_t new_capacity) {
+        std::vector<Entry> resized(new_capacity);
         for (auto& slot : slots_) {
-            if (slot.child) enlarged[find_slot(enlarged, slot.index)] = std::move(slot);
+            if (slot.child) resized[find_slot(resized, slot.index)] = std::move(slot);
         }
-        slots_.swap(enlarged);
+        slots_.swap(resized);
     }
 
     const SimpleTabulation& hash_;
