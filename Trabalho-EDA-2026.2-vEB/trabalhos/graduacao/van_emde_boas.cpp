@@ -68,14 +68,14 @@ void VanEmdeBoas::insert(Record record) {
 }
 
 void VanEmdeBoas::remove(std::uint32_t key) {
-    remove(key, false);
+    remove(key, RemoveMode::Single);
 }
 
-void VanEmdeBoas::remove(std::uint32_t key, bool remove_all) {
+void VanEmdeBoas::remove(std::uint32_t key, RemoveMode mode) {
     assert(bits_ == 32 || (key >> bits_) == 0);
     if (bits_ == 1) {
         if (base_counts_[key] == 0) return;
-        if (remove_all || base_counts_[key] == 1) {
+        if (mode == RemoveMode::All || base_counts_[key] == 1) {
             base_counts_[key] = 0;
         } else {
             --base_counts_[key];
@@ -86,7 +86,7 @@ void VanEmdeBoas::remove(std::uint32_t key, bool remove_all) {
     if (!minimum_ || key < minimum_->key || key > maximum_) return;
 
     if (key == minimum_->key) {
-        if (!remove_all && minimum_->count > 1) {
+        if (mode == RemoveMode::Single && minimum_->count > 1) {
             --minimum_->count;
             return;
         }
@@ -103,16 +103,8 @@ void VanEmdeBoas::remove(std::uint32_t key, bool remove_all) {
         const Record promoted = first_cluster->min_record();
         minimum_ = Record{(first_index << low_bits) | promoted.key, promoted.count};
 
-        first_cluster->remove(promoted.key, true);
-        if (first_cluster->empty()) {
-            [[maybe_unused]] const bool erased = clusters_.erase(first_index);
-            assert(erased);
-            summary_->remove(first_index, true);
-            if (summary_->empty()) {
-                summary_.reset();
-                maximum_ = minimum_->key;
-            }
-        }
+        first_cluster->remove(promoted.key, RemoveMode::All);
+        if (first_cluster->empty()) release_empty_cluster(first_index);
         return;
     }
 
@@ -124,15 +116,10 @@ void VanEmdeBoas::remove(std::uint32_t key, bool remove_all) {
     auto* cluster = clusters_.find(index);
     if (!cluster) return;
 
-    cluster->remove(low, remove_all);
+    cluster->remove(low, mode);
     if (cluster->empty()) {
-        [[maybe_unused]] const bool erased = clusters_.erase(index);
-        assert(erased);
-        summary_->remove(index, true);
-        if (summary_->empty()) {
-            summary_.reset();
-            maximum_ = minimum_->key;
-        } else if (key == maximum_) {
+        release_empty_cluster(index);
+        if (summary_ && key == maximum_) {
             const std::uint32_t last_index = summary_->max_key();
             const auto* last_cluster = clusters_.find(last_index);
             assert(last_cluster);
@@ -140,6 +127,16 @@ void VanEmdeBoas::remove(std::uint32_t key, bool remove_all) {
         }
     } else if (key == maximum_) {
         maximum_ = (index << low_bits) | cluster->max_key();
+    }
+}
+
+void VanEmdeBoas::release_empty_cluster(std::uint32_t index) {
+    [[maybe_unused]] const bool erased = clusters_.erase(index);
+    assert(erased);
+    summary_->remove(index, RemoveMode::All);
+    if (summary_->empty()) {
+        summary_.reset();
+        maximum_ = minimum_->key;
     }
 }
 
@@ -237,13 +234,7 @@ VanEmdeBoas::Record VanEmdeBoas::min_record() const noexcept {
 }
 
 std::uint32_t VanEmdeBoas::min_key() const noexcept {
-    // A folha não usa minimum_. Seu mínimo vem das contagens.
-    if (bits_ == 1) {
-        assert(base_counts_[0] != 0 || base_counts_[1] != 0);
-        return base_counts_[0] != 0 ? 0 : 1;
-    }
-    assert(minimum_);
-    return minimum_->key;
+    return min_record().key;
 }
 
 std::uint32_t VanEmdeBoas::max_key() const noexcept {

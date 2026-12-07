@@ -54,13 +54,13 @@ A aula descreve a tabela esparsa com acesso constante com alta probabilidade na 
 
 **Feito.** `van_emde_boas.cpp` implementa `successor` como método `const` retornando `std::optional<std::uint32_t>`, sem aritmética `N + 1` e sem materializar clusters ausentes (usando apenas `ClusterTable::find`). Na base de 1 bit consulta `base_counts_`; nos nós internos resolve vazio, `N >= max` e `N < min` em `O(1)` e desce no máximo uma vez por nível (no cluster atual ou no resumo, compondo com `min_key()`/`max_key()`). `main.cpp` ecoa a linha original e imprime o sucessor ou `inf` via `print_neighbor`.
 
-**Como verificar.** `make test` compara `teste03` byte a byte e executa `sucessor.in` (`{0, 65534, 65535, 65536, 65536, 65538, 131072, 4294967295}`, inclusive chave ausente `65537` e limite `4294967295`), consultas em árvore vazia, verificação de que consultas preservam o layout (`check_queries_keep_layout`) e comparação com oráculo `std::set` em larguras 1, 2, 3, 5, 8 e 32. `test_veb` também passou sob ASan e UBSan com `-Wall -Wextra -Wpedantic`.
+**Como verificar.** `make test` compara `teste03` a `teste07` byte a byte, executa o cenário `fronteiras-clusters-espacos` (`{0, 65534, 65535, 65536, 65536, 65538, 131072, 4294967295}`, inclusive chave ausente `65537` e limite `4294967295`), consultas em árvore vazia, verificação de que consultas preservam o layout (`check_queries_keep_layout`) e comparação com o oráculo `MultisetOracle` (`std::map`) em larguras 1, 2, 3, 5, 8 e 32. `test_veb` também passou sob ASan e UBSan com `-Wall -Wextra -Wpedantic`.
 
 ### 05. [#15 — Implementar predecessor estrito](https://github.com/erikbayerlein/advanced-data-structures/issues/15)
 
 **Feito.** `van_emde_boas.cpp` implementa `predecessor` como método `const` retornando `std::optional<std::uint32_t>`, sem subtrair `1` da chave e sem materializar filhos. Trata a base de 1 bit, vazio, `N <= min`, `N > max`, descida no cluster atual, salto ao cluster anterior via resumo e retorno do mínimo externo (`minimum_->key`) quando o resumo não possui índice anterior. `main.cpp` ecoa a linha original e imprime o predecessor ou `-inf`.
 
-**Como verificar.** `make test` exercita `predecessor.in` (`{0, 65535, 65536, 65536, 65538, 4294967295}`), consulta acima do máximo sem `4294967295`, retorno explícito do mínimo externo (`check_external_minimum`), preservação de layout e o oráculo `std::set`. Os prefixos anteriores ao primeiro `REM` em `teste04` a `teste08` (incluindo os 8 primeiros `PRE` de `teste08`) também coincidem com os `.out` oficiais; a validação integral desses casos aguarda a issue `#16`.
+**Como verificar.** `make test` valida `teste08` integralmente byte a byte, exercita `fronteiras-clusters-espacos` (`{0, 65534, 65535, 65536, 65536, 65538, 131072, 4294967295}`), consulta acima do máximo sem `4294967295`, retorno explícito do mínimo externo (`check_external_minimum`), preservação de layout e o oráculo `MultisetOracle` (`std::map`).
 
 ### 06. [#16 — Implementar `REM`, liberação e redução de tabelas](https://github.com/erikbayerlein/advanced-data-structures/issues/16)
 

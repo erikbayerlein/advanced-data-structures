@@ -26,8 +26,11 @@ private:
         std::uint64_t count;
     };
 
+    enum class RemoveMode { Single, All };
+
     void insert(Record record);
-    void remove(std::uint32_t key, bool remove_all);
+    void remove(std::uint32_t key, RemoveMode mode);
+    void release_empty_cluster(std::uint32_t index);
     void for_each_record(const std::function<void(Record)>& visit) const;
     bool empty() const noexcept;
     Record min_record() const noexcept;
