@@ -13,6 +13,7 @@ public:
     explicit VanEmdeBoas(const SimpleTabulation& hash, unsigned bits = 32);
 
     void insert(std::uint32_t key);
+    void remove(std::uint32_t key);
     void for_each(const std::function<void(std::uint32_t)>& visit) const;
     std::optional<std::uint32_t> successor(std::uint32_t key) const;
     std::optional<std::uint32_t> predecessor(std::uint32_t key) const;
@@ -26,7 +27,10 @@ private:
     };
 
     void insert(Record record);
+    void remove(std::uint32_t key, bool remove_all);
     void for_each_record(const std::function<void(Record)>& visit) const;
+    bool empty() const noexcept;
+    Record min_record() const noexcept;
     std::uint32_t min_key() const noexcept;
     std::uint32_t max_key() const noexcept;
 
