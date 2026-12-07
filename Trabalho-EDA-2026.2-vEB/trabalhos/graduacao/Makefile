@@ -6,7 +6,7 @@ export INPUT
 # Suprime os avisos de diretório nas chamadas ao Make que herdam MAKEFLAGS.
 MAKEFLAGS += --no-print-directory
 
-.PHONY: build run test
+.PHONY: build run test clean
 
 build: programa
 	@:
@@ -23,3 +23,6 @@ test_veb: test_veb.cpp van_emde_boas.cpp van_emde_boas.hpp cluster_table.hpp
 test: build test_veb
 	@sh test_cli.sh
 	@./test_veb
+
+clean:
+	@rm -f programa test_veb
