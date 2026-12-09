@@ -3,7 +3,6 @@ CXXFLAGS ?= -O2 -Wall -Wextra -Wpedantic
 INPUT ?= entrada.in
 export INPUT
 
-# Suprime os avisos de diretório nas chamadas ao Make que herdam MAKEFLAGS.
 MAKEFLAGS += --no-print-directory
 
 .PHONY: build run test test-invariants test-sanitizers clean

@@ -92,7 +92,7 @@ std::vector<std::uint32_t> collect_expanded(const VanEmdeBoas& tree) {
     return out;
 }
 
-}  // namespace
+}
 
 struct VanEmdeBoasTest {
     static std::optional<std::string> validate_node(const VanEmdeBoas& node,
@@ -145,7 +145,6 @@ struct VanEmdeBoasTest {
             return std::nullopt;
         }
 
-        // Nó interno vazio.
         if (!node.minimum_) {
             if (node.maximum_ != 0) return "nó vazio manteve maximum_ != 0";
             if (node.summary_ != nullptr) return "nó vazio reteve summary_";
@@ -169,7 +168,6 @@ struct VanEmdeBoasTest {
             stats.total_occurrences += min_rec.count;
         }
 
-        // Nó interno unitário.
         if (!node.summary_) {
             if (node.maximum_ != min_rec.key) return "nó unitário com maximum_ != minimum_->key";
             if (table.size_ != 0 || slot_count != 0 || vec_cap != 0) {
@@ -178,7 +176,6 @@ struct VanEmdeBoasTest {
             return std::nullopt;
         }
 
-        // Nó interno com clusters ativos.
         const unsigned low_bits = node.bits_ / 2;
         const unsigned high_bits = node.bits_ - low_bits;
         if (node.summary_->bits_ != high_bits) return "largura de bits do summary_ incorreta";
@@ -331,7 +328,6 @@ struct VanEmdeBoasTest {
                     if ((mask & (1u << key)) == 0) continue;
                     tree.insert(key);
                     oracle.insert(key);
-                    // Insere duplicata nos bits pares para exercitar multiplicidade na troca de mínimo.
                     if ((key & 1u) == 0) {
                         tree.insert(key);
                         oracle.insert(key);
@@ -345,7 +341,6 @@ struct VanEmdeBoasTest {
                     assert(tree.predecessor(q) == oracle.predecessor(q));
                 }
 
-                // Remoção de ausentes e drenagem completa validando invariantes a cada passo.
                 for (std::uint32_t k = 0; k < 8; ++k) {
                     if ((mask & (1u << k)) == 0) {
                         tree.remove(k);
@@ -398,7 +393,6 @@ struct VanEmdeBoasTest {
         assert(s_low.total_occurrences == 100 && s_high.total_occurrences == 50000);
         assert(s_low.same_layout(s_high));
 
-        // Emissão em fluxo de 100.000 ocorrências de uma única chave sem buffer proporcional a m.
         VanEmdeBoas single_key(hash);
         constexpr std::uint64_t repetitions = 100000;
         for (std::uint64_t i = 0; i < repetitions; ++i) single_key.insert(424242u);
@@ -448,7 +442,6 @@ struct VanEmdeBoasTest {
     }
 
     static void check_32bit_space_cycles(const SimpleTabulation& hash) {
-        // 1. Muitos clusters distintos na raiz (i << 16).
         {
             VanEmdeBoas tree(hash);
             tree.insert(0);
@@ -457,26 +450,22 @@ struct VanEmdeBoasTest {
             assert(peak.distinct_keys == 1001);
             assert(tree.clusters_.size() == 1000 && tree.clusters_.capacity() == 2048);
 
-            // Apaga quase todos (restam 5 clusters + mínimo 0): 5 >= 32/8, então capacidade fica em 32.
             for (std::uint32_t i = 1000; i >= 6; --i) tree.remove(i << 16);
             const TreeStats shrunk5 = assert_valid(tree, hash, "32bit-many-clusters-shrunk-5");
             assert(shrunk5.distinct_keys == 6);
             assert(tree.clusters_.size() == 5 && tree.clusters_.capacity() == 32);
             assert(shrunk5.table_capacity < peak.table_capacity / 10);
 
-            // Remover mais 2 deixa 3 < 32/8: reduz exatamente para 16.
             tree.remove(5u << 16);
             tree.remove(4u << 16);
             const TreeStats shrunk3 = assert_valid(tree, hash, "32bit-many-clusters-shrunk-3");
             assert(shrunk3.distinct_keys == 4);
             assert(tree.clusters_.size() == 3 && tree.clusters_.capacity() == 16);
 
-            // Repõe 300 novas chaves em outros índices altos.
             for (std::uint32_t i = 2000; i < 2300; ++i) tree.insert((i << 16) | 7u);
             const TreeStats refilled = assert_valid(tree, hash, "32bit-many-clusters-refilled");
             assert(refilled.distinct_keys == 304);
 
-            // Esvazia completamente.
             for (std::uint32_t i = 2000; i < 2300; ++i) tree.remove((i << 16) | 7u);
             for (std::uint32_t i = 1; i <= 3; ++i) tree.remove(i << 16);
             tree.remove(0);
@@ -485,7 +474,6 @@ struct VanEmdeBoasTest {
                    empty.vector_capacity == 0);
         }
 
-        // 2. Muitos resíduos dentro do mesmo cluster ((42 << 16) | j).
         {
             VanEmdeBoas tree(hash);
             tree.insert(0);
@@ -518,7 +506,6 @@ struct VanEmdeBoasTest {
         MultisetOracle oracle;
         assert_valid(tree, hash, "32bit-minswap-empty");
 
-        // Inserção em ordem decrescente com duplicatas força trocas sucessivas de mínimo em 32 bits.
         for (const auto key : {largest, largest, 2147483648u, 65536u, 65536u, 65535u, 10u, 10u, 10u, 0u}) {
             tree.insert(key);
             oracle.insert(key);
@@ -526,7 +513,6 @@ struct VanEmdeBoasTest {
             assert(collect_expanded(tree) == oracle.expanded());
         }
 
-        // Remoção sucessiva do mínimo (promovendo registros com multiplicidade, tanto mantendo quanto esvaziando clusters).
         for (const auto key : {0u, 10u, 10u, 10u, 65535u, 65536u, 65536u, 2147483648u, largest, largest}) {
             tree.remove(key);
             oracle.remove(key);
@@ -569,7 +555,6 @@ struct VanEmdeBoasTest {
                 script.push_back({Op::Kind::Imp, 0});
             }
         }
-        // Drena todas as chaves do pool ao final.
         for (const auto key : pool) {
             for (int rep = 0; rep < 15; ++rep) script.push_back({Op::Kind::Rem, key});
         }
@@ -615,14 +600,12 @@ struct VanEmdeBoasTest {
     static void check_detector_catches_violations(const SimpleTabulation& hash) {
         TreeStats stats;
 
-        // 1. Capacidade oculta retida em std::vector de tabela vazia.
         {
             VanEmdeBoas bad(hash);
             bad.clusters_.slots_.reserve(16);
             assert(validate_invariants(bad, hash, stats).has_value());
         }
 
-        // 2. Resumo vazio não liberado em nó unitário.
         {
             VanEmdeBoas bad(hash);
             bad.insert(10);
@@ -630,7 +613,6 @@ struct VanEmdeBoasTest {
             assert(validate_invariants(bad, hash, stats).has_value());
         }
 
-        // 3. Cache maximum_ dessincronizado.
         {
             VanEmdeBoas bad(hash);
             bad.insert(10);
@@ -639,7 +621,6 @@ struct VanEmdeBoasTest {
             assert(validate_invariants(bad, hash, stats).has_value());
         }
 
-        // 4. Entrada órfã na tabela de clusters ausente do resumo.
         {
             VanEmdeBoas bad(hash);
             bad.insert(10);
@@ -650,7 +631,6 @@ struct VanEmdeBoasTest {
             assert(validate_invariants(bad, hash, stats).has_value());
         }
 
-        // 5. Mínimo externo duplicado dentro de um cluster.
         {
             VanEmdeBoas bad(hash);
             bad.insert(10);
@@ -659,7 +639,6 @@ struct VanEmdeBoasTest {
             assert(validate_invariants(bad, hash, stats).has_value());
         }
 
-        // 6. Frequência canônica zerada.
         {
             VanEmdeBoas bad(hash);
             bad.insert(10);
