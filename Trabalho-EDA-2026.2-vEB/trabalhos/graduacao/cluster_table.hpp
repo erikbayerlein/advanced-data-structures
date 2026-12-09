@@ -91,6 +91,8 @@ public:
     std::size_t capacity() const noexcept { return slots_.size(); }
 
 private:
+    friend struct VanEmdeBoasTest;
+
     struct Entry {
         std::uint32_t index = 0;
         std::unique_ptr<Child> child;
