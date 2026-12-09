@@ -51,7 +51,6 @@ void check_collisions_and_growth(const SimpleTabulation& hash) {
     ClusterTable<int> table(hash);
     assert(table.capacity() == 0 && !table.find(0) && !table.erase(0));
 
-    // As quatro primeiras entradas começam no slot 7 e ocupam 7, 0, 1 e 2.
     const auto colliders = find_keys_with_slot(hash, 8, 7, 6);
 
     std::vector<const int*> addresses;
@@ -75,8 +74,6 @@ void check_backward_shift_and_halving(const SimpleTabulation& hash) {
     const auto slot6 = find_keys_with_slot(hash, 8, 6, 4);
     const auto slot7 = find_keys_with_slot(hash, 8, 7, 2);
 
-    // Caso pedido na #16: origens 6, 6, 7 em capacidade 8 ocupam 6, 7, 0.
-    // Apagar a entrada em 6 desloca 7 -> 6 e 0 -> 7.
     {
         ClusterTable<int> table(hash);
         auto a = std::make_unique<int>(10);
@@ -98,7 +95,6 @@ void check_backward_shift_and_halving(const SimpleTabulation& hash) {
         assert(table.find(slot7[0]) == pc && *table.find(slot7[0]) == 30);
     }
 
-    // Caso complementar: origens 6, 7, 6 em 6, 7, 0. Ao apagar 6, a entrada em 7 fica parada e a de 0 vai para 6.
     {
         ClusterTable<int> table(hash);
         auto a = std::make_unique<int>(1);
@@ -117,7 +113,6 @@ void check_backward_shift_and_halving(const SimpleTabulation& hash) {
         assert(table.find(slot6[1]) == pc && *table.find(slot6[1]) == 3);
     }
 
-    // Ciclo de dobra, redução pela metade abaixo de 1/8 (piso 8), liberação total e reinserção.
     {
         ClusterTable<int> table(hash);
         std::vector<const int*> addresses;
@@ -133,7 +128,6 @@ void check_backward_shift_and_halving(const SimpleTabulation& hash) {
         }
         assert(table.size() == 4 && table.capacity() == 32);
 
-        // 3 < 32 / 8: reduz para 16 preservando os ponteiros proprietários.
         assert(table.erase(3));
         assert(table.size() == 3 && table.capacity() == 16);
         for (std::uint32_t key = 0; key < 3; ++key) {
@@ -143,16 +137,13 @@ void check_backward_shift_and_halving(const SimpleTabulation& hash) {
         assert(table.erase(2));
         assert(table.size() == 2 && table.capacity() == 16);
 
-        // 1 < 16 / 8: reduz para o piso 8.
         assert(table.erase(1));
         assert(table.size() == 1 && table.capacity() == 8);
         assert(table.find(0) == addresses[0] && *table.find(0) == 0);
 
-        // Última remoção devolve o armazenamento.
         assert(table.erase(0));
         assert(table.size() == 0 && table.capacity() == 0 && !table.find(0));
 
-        // Reinserção após esvaziar.
         auto fresh = std::make_unique<int>(99);
         const int* fresh_ptr = fresh.get();
         table.insert(42, std::move(fresh));
@@ -275,7 +266,6 @@ void check_against_multiset_oracle(const SimpleTabulation& hash,
     for (int step = 1; step <= rounds; ++step) {
         const auto existing = oracle.distinct_keys();
         const unsigned action = static_cast<unsigned>(random() % 100);
-        // A cada bloco de passos, força uma drenagem para exercitar redução e retorno ao vazio.
         const bool draining = (step > (rounds * 3) / 4 && step <= (rounds * 7) / 8);
 
         if ((draining && !existing.empty()) || (!draining && action < 45)) {
@@ -301,7 +291,6 @@ void check_against_multiset_oracle(const SimpleTabulation& hash,
         }
     }
 
-    // Drena completamente e confirma retorno limpo ao estado vazio.
     int drain_step = rounds;
     while (!oracle.empty()) {
         const auto existing = oracle.distinct_keys();
@@ -375,7 +364,6 @@ int generate_cli_case(std::uint64_t seed, int ops, const std::string& in_path, c
         }
     };
 
-    // Começa exercitando estado vazio.
     emit_imp();
     emit_suc(0);
     emit_pre(largest);
@@ -457,7 +445,7 @@ void check_predecessor(const SimpleTabulation& hash) {
     assert(without_largest.predecessor(largest) == 65536u);
 }
 
-}  // namespace
+}
 
 struct VanEmdeBoasTest {
     static void check_layout(const SimpleTabulation& hash) {
@@ -542,7 +530,6 @@ struct VanEmdeBoasTest {
     }
 
     static void check_external_minimum(const SimpleTabulation& hash) {
-        // O mínimo fica fora dos clusters, então o resumo não tem índice anterior a oferecer.
         VanEmdeBoas tree(hash);
         for (const auto key : {5u, 65536u, 65536u}) tree.insert(key);
         check_order(*tree.summary_, {1});
@@ -566,7 +553,6 @@ struct VanEmdeBoasTest {
         const auto size = tree.clusters_.size();
         const auto capacity = tree.clusters_.capacity();
 
-        // Os índices 2 e 32768 não têm cluster. Consultá-los não pode criar filhos.
         assert(tree.successor(131072) == largest);
         assert(tree.predecessor(131072) == 65536u);
         assert(tree.successor(2147483648u) == largest);
@@ -579,7 +565,6 @@ struct VanEmdeBoasTest {
     }
 
     static void check_remove_and_promotion(const SimpleTabulation& hash) {
-        // Caso da #16: promoção de registro repetido que esvazia o único cluster.
         VanEmdeBoas tree(hash);
         tree.insert(9);
         tree.insert(9);
@@ -601,11 +586,9 @@ struct VanEmdeBoasTest {
         assert(!tree.minimum_ && tree.maximum_ == 0 && !tree.summary_ && tree.clusters_.capacity() == 0);
         check_order(tree, {});
 
-        // Remoção em vazio não aloca nem altera estado.
         tree.remove(9);
         assert(!tree.minimum_ && !tree.summary_ && tree.clusters_.capacity() == 0);
 
-        // Promoção de mínimo com multiplicidade quando o primeiro cluster permanece ocupado.
         for (const auto key : {1u, 5u, 5u, 5u, 9u, 9u, 65536u}) tree.insert(key);
         tree.remove(1);
         assert(tree.minimum_ && tree.minimum_->key == 5 && tree.minimum_->count == 3);
@@ -622,45 +605,37 @@ struct VanEmdeBoasTest {
         const auto size = tree.clusters_.size();
         const auto capacity = tree.clusters_.capacity();
 
-        // Remoção ausente: menor que min, cluster ausente e dentro de cluster existente.
         for (const auto absent : {0u, 9u, 15u, 25u, 196608u, largest - 1}) {
             tree.remove(absent);
         }
         assert(tree.summary_.get() == summary && tree.clusters_.size() == size && tree.clusters_.capacity() == capacity);
         check_order(tree, {10, 20, 30, 65536, 131072, largest, largest});
 
-        // Remove primeira ocorrência do máximo: mantém máximo e estrutura.
         tree.remove(largest);
         assert(tree.maximum_ == largest && tree.clusters_.size() == 4);
         check_order(tree, {10, 20, 30, 65536, 131072, largest});
 
-        // Remove última ocorrência do máximo, esvaziando o último cluster.
         tree.remove(largest);
         assert(tree.maximum_ == 131072 && tree.clusters_.size() == 3);
         check_order(*tree.summary_, {0, 1, 2});
         assert(tree.predecessor(largest) == 131072u && !tree.successor(131072));
 
-        // Remove cluster intermediário (índice 1).
         tree.remove(65536);
         assert(tree.clusters_.size() == 2 && !tree.clusters_.find(1));
         check_order(*tree.summary_, {0, 2});
         assert(tree.successor(30) == 131072u && tree.predecessor(131072) == 30u);
 
-        // Remove último cluster restante; máximo passa para o cluster 0 (30).
         tree.remove(131072);
         assert(tree.maximum_ == 30 && tree.clusters_.size() == 1);
         check_order(*tree.summary_, {0});
 
-        // Remove máximo dentro do cluster 0 com irmão 20 restante.
         tree.remove(30);
         assert(tree.maximum_ == 20 && tree.clusters_.size() == 1);
 
-        // Remove 20 -> sobra só o mínimo 10; libera resumo e tabela.
         tree.remove(20);
         assert(tree.minimum_ && tree.minimum_->key == 10 && tree.maximum_ == 10);
         assert(!tree.summary_ && tree.clusters_.capacity() == 0);
 
-        // Base de 1 bit: verifica max_key() e empty() após remover 1 mantendo 0.
         VanEmdeBoas leaf(hash, 1);
         leaf.insert(0);
         leaf.insert(0);
@@ -679,7 +654,6 @@ struct VanEmdeBoasTest {
     }
 
     static void check_cluster_growth_halving_and_empty(const SimpleTabulation& hash) {
-        // Caso da #16: 0 como mínimo e muitos valores i << 16 na raiz.
         VanEmdeBoas tree(hash);
         tree.insert(0);
         for (std::uint32_t i = 1; i <= 40; ++i) tree.insert(i << 16);
@@ -706,7 +680,6 @@ struct VanEmdeBoasTest {
         tree.remove(0);
         assert(tree.empty() && !tree.summary_ && tree.clusters_.capacity() == 0);
 
-        // Reinserção após retorno ao vazio.
         constexpr auto largest = std::numeric_limits<std::uint32_t>::max();
         for (const auto key : {largest, 0u, 65536u}) tree.insert(key);
         check_order(tree, {0, 65536, largest});
