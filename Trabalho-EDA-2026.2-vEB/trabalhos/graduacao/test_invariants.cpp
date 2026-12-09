@@ -53,17 +53,6 @@ public:
         return out;
     }
 
-    std::vector<std::uint32_t> distinct_keys() const {
-        std::vector<std::uint32_t> keys;
-        keys.reserve(counts_.size());
-        for (const auto& [key, count] : counts_) {
-            (void)count;
-            keys.push_back(key);
-        }
-        return keys;
-    }
-
-    std::size_t distinct_count() const noexcept { return counts_.size(); }
     bool empty() const noexcept { return counts_.empty(); }
 
 private:
@@ -74,6 +63,7 @@ struct TreeStats {
     std::size_t nodes = 0;
     std::size_t data_nodes = 0;
     std::size_t summary_nodes = 0;
+    std::size_t direct_summaries = 0;
     std::size_t table_entries = 0;
     std::size_t table_capacity = 0;
     std::size_t vector_capacity = 0;
@@ -84,7 +74,9 @@ struct TreeStats {
 
     bool same_layout(const TreeStats& other) const noexcept {
         return nodes == other.nodes && data_nodes == other.data_nodes &&
-               summary_nodes == other.summary_nodes && table_entries == other.table_entries &&
+               summary_nodes == other.summary_nodes &&
+               direct_summaries == other.direct_summaries &&
+               table_entries == other.table_entries &&
                table_capacity == other.table_capacity && vector_capacity == other.vector_capacity &&
                max_depth == other.max_depth && entries_per_depth == other.entries_per_depth;
     }
@@ -206,6 +198,7 @@ struct VanEmdeBoasTest {
         stats.table_capacity += slot_count;
         stats.vector_capacity += vec_cap;
         stats.entries_per_depth[depth] += table.size_;
+        ++stats.direct_summaries;
 
         std::vector<std::uint32_t> summary_keys;
         if (auto err = validate_node(*node.summary_, expected_hash, true, depth + 1, stats, &summary_keys)) {
@@ -280,8 +273,8 @@ struct VanEmdeBoasTest {
         if (root.bits_ == 32) {
             const std::size_t n = stats.distinct_keys;
             if (n == 0) {
-                if (stats.nodes != 1 || stats.summary_nodes != 0 || stats.table_entries != 0 ||
-                    stats.table_capacity != 0 || stats.vector_capacity != 0) {
+                if (stats.nodes != 1 || stats.summary_nodes != 0 || stats.direct_summaries != 0 ||
+                    stats.table_entries != 0 || stats.table_capacity != 0 || stats.vector_capacity != 0) {
                     return "árvore de 32 bits vazia reteve nós ou capacidade";
                 }
             } else {
@@ -293,6 +286,12 @@ struct VanEmdeBoasTest {
                 }
                 if (stats.entries_per_depth[5] != 0) {
                     return "nível base (1 bit) não pode conter entradas de tabela";
+                }
+                if (stats.nodes != 1 + stats.table_entries + stats.direct_summaries) {
+                    return "identidade nodes == 1 + table_entries + direct_summaries violada";
+                }
+                if (stats.direct_summaries > stats.table_entries) {
+                    return "direct_summaries excedeu table_entries";
                 }
                 if (stats.table_entries > 5 * weight_limit) {
                     return "total de entradas de tabela excedeu 5 * (n - 1)";
@@ -513,6 +512,35 @@ struct VanEmdeBoasTest {
         }
     }
 
+    static void check_32bit_min_swap_and_promotion(const SimpleTabulation& hash) {
+        constexpr auto largest = std::numeric_limits<std::uint32_t>::max();
+        VanEmdeBoas tree(hash);
+        MultisetOracle oracle;
+        assert_valid(tree, hash, "32bit-minswap-empty");
+
+        // Inserção em ordem decrescente com duplicatas força trocas sucessivas de mínimo em 32 bits.
+        for (const auto key : {largest, largest, 2147483648u, 65536u, 65536u, 65535u, 10u, 10u, 10u, 0u}) {
+            tree.insert(key);
+            oracle.insert(key);
+            assert_valid(tree, hash, "32bit-minswap-insert");
+            assert(collect_expanded(tree) == oracle.expanded());
+        }
+
+        // Remoção sucessiva do mínimo (promovendo registros com multiplicidade, tanto mantendo quanto esvaziando clusters).
+        for (const auto key : {0u, 10u, 10u, 10u, 65535u, 65536u, 65536u, 2147483648u, largest, largest}) {
+            tree.remove(key);
+            oracle.remove(key);
+            assert_valid(tree, hash, "32bit-minswap-remove");
+            assert(collect_expanded(tree) == oracle.expanded());
+            for (const auto q : {0u, 10u, 65535u, 65536u, 2147483648u, largest}) {
+                assert(tree.successor(q) == oracle.successor(q));
+                assert(tree.predecessor(q) == oracle.predecessor(q));
+            }
+        }
+        const TreeStats end_stats = assert_valid(tree, hash, "32bit-minswap-end");
+        assert(oracle.empty() && end_stats.nodes == 1 && end_stats.table_capacity == 0);
+    }
+
     static void check_tabulation_seed_independence() {
         constexpr auto largest = std::numeric_limits<std::uint32_t>::max();
         struct Op {
@@ -552,7 +580,9 @@ struct VanEmdeBoasTest {
             const SimpleTabulation hash(seed);
             VanEmdeBoas tree(hash);
             MultisetOracle oracle;
+            std::size_t step_index = 0;
             for (const auto& op : script) {
+                ++step_index;
                 switch (op.kind) {
                     case Op::Kind::Inc:
                         tree.insert(op.key);
@@ -570,7 +600,11 @@ struct VanEmdeBoasTest {
                         break;
                     case Op::Kind::Imp:
                         assert(collect_expanded(tree) == oracle.expanded());
+                        assert_valid(tree, hash, "seed-independence-imp");
                         break;
+                }
+                if (step_index % 50 == 0) {
+                    assert_valid(tree, hash, "seed-independence-mid");
                 }
             }
             const TreeStats end_stats = assert_valid(tree, hash, "seed-independence-end");
@@ -641,6 +675,7 @@ int main() {
     VanEmdeBoasTest::check_multiplicity_and_streaming_imp(hash);
     VanEmdeBoasTest::check_queries_zero_allocation(hash);
     VanEmdeBoasTest::check_32bit_space_cycles(hash);
+    VanEmdeBoasTest::check_32bit_min_swap_and_promotion(hash);
     VanEmdeBoasTest::check_tabulation_seed_independence();
     VanEmdeBoasTest::check_detector_catches_violations(hash);
 

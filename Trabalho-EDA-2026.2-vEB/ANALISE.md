@@ -46,7 +46,8 @@ Cada operação em um nó de largura $b > 1$ executa no máximo **uma** chamada 
     - se o cluster destino **não existe**, cria um nó unitário com `routed` em $O(1)$ fora da tabela (nó unitário não cria filhos nem resumo), reserva capacidade na tabela, insere `index` em `summary_` (única descida recursiva) e registra o filho na tabela.
 - **`REM x` (`remove`):**
   - Se o nó é vazio, `x < min`, `x > max`, ou `clusters_.find(index) == nullptr`, termina em $O(1)$ esperado.
-  - Se a chave removida tem `count > 1`, apenas decrementa a frequência em $O(1)$.
+  - Se `x == minimum_->key` (ou na base de 1 bit) e `count > 1`, apenas decrementa a frequência no nó atual em $O(1)$ sem tocar clusters nem `summary_`.
+  - Para `x > minimum_->key` (inclusive quando a chave nos clusters possui `count > 1`), desce recursivamente apenas em `cluster` sem tocar `summary_` enquanto `cluster` permanecer não vazio; o decremento ocorre ao alcançar o nó que armazena a chave como `minimum_` ou na base de 1 bit.
   - Na remoção estrutural da última ocorrência:
     - se o filho atualizado (`first_cluster` na promoção do mínimo, ou `cluster` para $x > \text{min}$) **permanece não vazio**, `summary_` não é tocado — única descida no filho;
     - se o filho **fica vazio**, ele possuía apenas uma chave distinta (ou era base de 1 bit), logo sua remoção interna terminou em $O(1)$ sem recursão adicional; somente nesse caso ocorre a chamada recursiva `summary_->remove(index, RemoveMode::All)` — única descida no resumo.
@@ -95,8 +96,8 @@ Seja $n$ o número de chaves distintas presentes na raiz ($b = 32$).
     1. **Total de entradas nas tabelas:** $\text{table\_entries} \le 5(n - 1)$.
     2. **Capacidade total das tabelas:** toda tabela vazia tem $c = 0$ (liberada por `swap`), e toda tabela não vazia tem `size >= 1` e respeita $c \le 8 \cdot \text{size}$ (inclusive no piso $c = 8$, pois $8 \le 8 \cdot 1$). Além disso, `rehash` e o esvaziamento mantêm `slots_.capacity() == slots_.size()`. Assim:
        $$\text{table\_capacity} = \text{vector\_capacity} \le 8 \cdot \text{table\_entries} \le 40(n - 1).$$
-    3. **Total de nós alocados (dados + resumos):** todo nó além da raiz é ou filho de uma entrada de tabela (exatamente `table_entries` nós) ou `summary_` de algum nó que possui ao menos uma entrada na tabela (no máximo `table_entries` resumos). Logo:
-       $$\text{nodes} = 1 + \text{table\_entries} + \text{summary\_nodes} \le 1 + 2 \cdot \text{table\_entries} \le 1 + 10(n - 1).$$
+    3. **Total de nós alocados (dados + resumos):** todo nó além da raiz é unicamente ou o filho de uma entrada de tabela (exatamente `table_entries` nós — incluindo eventuais subclusters internos de um resumo) ou uma raiz direta apontada por `summary_` de algum nó com ao menos uma entrada na tabela (`direct_summaries <= table_entries`). Logo vale a identidade exata:
+       $$\text{nodes} = 1 + \text{table\_entries} + \text{direct\_summaries} \le 1 + 2 \cdot \text{table\_entries} \le 1 + 10(n - 1).$$
     4. **Multiplicidades:** cada ocorrência extra incrementa um contador `uint64_t` existente no registro canônico, sem alocar nós ou slots adicionais.
     5. **Custo fixo global e pico transitório:** somando a tabulação compartilhada ($O(1)$) e o nó raiz, o espaço estacionário é **$O(1 + n)$**. Durante uma chamada a `rehash`, o novo vetor de capacidade $c_{\text{nova}}$ coexiste brevemente com o vetor antigo de capacidade $c_{\text{antiga}} = \Theta(c_{\text{nova}})$, acrescentando espaço transitório proporcional às entradas da tabela reconstruída, ainda dentro de $O(1 + n)$.
 
@@ -115,11 +116,13 @@ Cada nó e cada entrada materializada (inclusive nos resumos) são visitados uma
 
 ## 5. Verificação automatizada
 
-Os invariantes e os limites exatos acima (`entries_per_depth[d] <= n - 1`, `table_entries <= 5 * (n - 1)`, `table_capacity <= 8 * table_entries`, `nodes <= 1 + 2 * table_entries`, `vector_capacity == table_capacity`, retorno a `nodes == 1, table_capacity == 0` ao esvaziar, invariância sob multiplicidades e consultas, universo exaustivo de 3 bits, independência de semente da tabulação e autotestes negativos de retenção indevida) são executados por:
+Os invariantes e os limites exatos acima (`entries_per_depth[d] <= n - 1`, `nodes == 1 + table_entries + direct_summaries`, `direct_summaries <= table_entries`, `table_entries <= 5 * (n - 1)`, `table_capacity <= 8 * table_entries`, `nodes <= 1 + 2 * table_entries`, `vector_capacity == table_capacity`, retorno a `nodes == 1, table_capacity == 0` ao esvaziar, invariância sob multiplicidades e consultas, trocas/promoções de mínimo em 32 bits, universo exaustivo de 3 bits, independência de semente da tabulação e autotestes negativos de retenção indevida) são executados por:
 
 ```sh
 cd Trabalho-EDA-2026.2-vEB/trabalhos/graduacao
 make test-invariants
-# ou toda a suíte (funcional + unitária + diferencial + invariantes):
+# toda a suíte (funcional + unitária + diferencial + invariantes):
 make test
+# validação de memória em Linux/macOS com AddressSanitizer (+ LeakSanitizer no Linux) e UBSan:
+make test-sanitizers
 ```
