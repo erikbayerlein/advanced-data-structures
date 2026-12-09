@@ -1,6 +1,6 @@
 # Repasse de implementação do trabalho de Graduação de van Emde Boas
 
-**Estado em 07/12/2026.** As etapas 01 a 07 foram concluídas e validadas. O executável lê `INPUT` e executa `INC`, `REM`, `SUC`, `PRE` e `IMP` para um multiconjunto de chaves de 32 bits, com suíte automatizada cobrindo os oito testes oficiais byte a byte e regressão diferencial em Linux. A próxima etapa é [verificar invariantes, espaço linear e custos na issue #18](https://github.com/erikbayerlein/advanced-data-structures/issues/18).
+**Estado em 09/12/2026.** As etapas 01 a 08 foram concluídas e validadas. O executável lê `INPUT` e executa `INC`, `REM`, `SUC`, `PRE` e `IMP` para um multiconjunto de chaves de 32 bits, com suíte automatizada cobrindo os oito testes oficiais byte a byte, regressão diferencial, invariantes estruturais, limites de espaço linear e sanitizadores em Linux (`ASan` + `LeakSanitizer` + `UBSan`). A etapa final é [documentar o README e validar a entrega em Linux na issue #19](https://github.com/erikbayerlein/advanced-data-structures/issues/19).
 
 - [GitHub Project advanced-data-structures](https://github.com/users/erikbayerlein/projects/6) e [repositório das issues](https://github.com/erikbayerlein/advanced-data-structures/issues)
 - [Enunciado](TRABALHO.md), [regras de entrega](README.md) e [pares de teste oficiais](testes/)
@@ -74,13 +74,13 @@ A aula descreve a tabela esparsa com acesso constante com alta probabilidade na 
 
 **Como verificar.** Rode `make clean && make test` em macOS e em container Alpine Linux (`g++` + GNU Make), além de ASan/UBSan com `-Wall -Wextra -Wpedantic -Werror`. Os arquivos oficiais em `testes/` permanecem intactos e o binário `programa` não contém código do oráculo.
 
-## O que falta fazer, em ordem
-
 ### 08. [#18 — Verificar invariantes e custos](https://github.com/erikbayerlein/advanced-data-structures/issues/18)
 
-**Como fazer.** Verifique que os índices do resumo coincidem com os filhos vivos, a representação dos extremos está correta e as frequências são positivas. Conte nós, resumos, entradas e capacidade. Registre a recorrência em bits, de profundidade `O(log w)`, e o argumento de espaço para 32 bits, incluindo índices dos resumos, tabela por nó e tabulação compartilhada.
+**Feito.** `test_invariants.cpp` implementa o verificador recursivo `validate_invariants` e os contadores `TreeStats` (acessando `ClusterTable` via `friend struct VanEmdeBoasTest;`), validando referência compartilhada de `SimpleTabulation`, mínimo estritamente externo, `max` em cache, base de 1 bit, bijeção `summary_ ↔ clusters_`, integridade da sondagem linear, fator de carga `1/8 <= load <= 1/2` (piso `8`), `slots_.capacity() == slots_.size()` e os limites exatos da prova de pesos (`entries_per_depth[d] <= n - 1`, `nodes == 1 + table_entries + direct_summaries`, `table_entries <= 5 * (n - 1)`, `table_capacity <= 8 * table_entries`, `nodes <= 1 + 2 * table_entries`). `ANALISE.md` documenta as provas de tempo (`O(log w)` esperado amortizado), espaço (`O(1 + n)` incluindo resumos) e `IMP` em fluxo (`O(1 + n + m)` esperado). `Makefile` expõe `make test-invariants` (integrado a `make test`) e `make test-sanitizers`.
 
-**Como testar.** Examine todos os subconjuntos de um universo de três bits. Em 32 bits, compare muitas ocorrências de uma só chave com muitas chaves distintas, examine o espaço depois de reduzir e esvaziar e confirme que consultas não materializam subestruturas. Rode as verificações de memória e a suíte funcional no mesmo código.
+**Como verificar.** Execute `make clean && make test` em macOS ou Alpine Linux e `make test-sanitizers` em macOS ou Debian Linux (`ASan` + `LeakSanitizer` + `UBSan`). A suíte exercita todos os `256` subconjuntos de 3 bits, trocas/promoções de mínimo em 32 bits, multiplicidade (`n = 100`, `m = 100` vs. `50.000`) e `IMP` em fluxo (`m = 100.000`), consultas sem alocação, ciclos de `1000` clusters e `1000` resíduos no mesmo cluster até esvaziar, independência sob `5` sementes de tabulação e autotestes negativos de retenção indevida.
+
+## O que falta fazer, em ordem
 
 ### 09. [#19 — Documentar e verificar a entrega em Linux](https://github.com/erikbayerlein/advanced-data-structures/issues/19)
 
