@@ -1,6 +1,6 @@
 # Repasse de implementação do trabalho de Graduação de van Emde Boas
 
-**Estado em 09/12/2026.** As etapas 01 a 08 foram concluídas e validadas. O executável lê `INPUT` e executa `INC`, `REM`, `SUC`, `PRE` e `IMP` para um multiconjunto de chaves de 32 bits, com suíte automatizada cobrindo os oito testes oficiais byte a byte, regressão diferencial, invariantes estruturais, limites de espaço linear e sanitizadores em Linux (`ASan` + `LeakSanitizer` + `UBSan`). A etapa final é [documentar o README e validar a entrega em Linux na issue #19](https://github.com/erikbayerlein/advanced-data-structures/issues/19).
+**Estado em 09/12/2026.** Todas as etapas (`01` a `09`) foram concluídas e validadas em Linux. O executável lê `INPUT` e executa `INC`, `REM`, `SUC`, `PRE` e `IMP` para um multiconjunto de chaves de 32 bits, com suíte automatizada (`make test` e `make test-sanitizers`), documentação completa em [`trabalhos/graduacao/README.md`](trabalhos/graduacao/README.md) e pacote limpo de entrega em [`entrega/jema/`](entrega/jema/) (`entrega/jema.zip`).
 
 - [GitHub Project advanced-data-structures](https://github.com/users/erikbayerlein/projects/6) e [repositório das issues](https://github.com/erikbayerlein/advanced-data-structures/issues)
 - [Enunciado](TRABALHO.md), [regras de entrega](README.md) e [pares de teste oficiais](testes/)
@@ -80,13 +80,15 @@ A aula descreve a tabela esparsa com acesso constante com alta probabilidade na 
 
 **Como verificar.** Execute `make clean && make test` em macOS ou Alpine Linux e `make test-sanitizers` em macOS ou Debian Linux (`ASan` + `LeakSanitizer` + `UBSan`). A suíte exercita todos os `256` subconjuntos de 3 bits, trocas/promoções de mínimo em 32 bits, multiplicidade (`n = 100`, `m = 100` vs. `50.000`) e `IMP` em fluxo (`m = 100.000`), consultas sem alocação, ciclos de `1000` clusters e `1000` resíduos no mesmo cluster até esvaziar, independência sob `5` sementes de tabulação e autotestes negativos de retenção indevida.
 
-## O que falta fazer, em ordem
-
 ### 09. [#19 — Documentar e verificar a entrega em Linux](https://github.com/erikbayerlein/advanced-data-structures/issues/19)
 
-**Como fazer.** Na pasta da equipe, reúna código, `Makefile` e README da solução. Informe a linguagem e a versão, descreva cada função e estrutura com o arquivo correspondente e documente invariantes, custos e comandos. Confira o limite de três integrantes de Graduação.
+**Feito.** Criado [`trabalhos/graduacao/README.md`](trabalhos/graduacao/README.md) e o pacote limpo de entrega em [`entrega/jema/`](entrega/jema/) (`cluster_table.hpp`, `van_emde_boas.hpp`, `van_emde_boas.cpp`, `main.cpp` idênticos byte a byte aos fontes validados, `Makefile` enxuto com `build`/`run` e `README.md` autossuficiente no padrão JEMA) mais `entrega/jema.zip` gerado com `zip -r -X` (sem binários, `.DS_Store` ou `__MACOSX`). Documentados linguagem/versão (`C++17`), equipe de 3 integrantes da Graduação, todas as estruturas e funções com arquivos correspondentes, decisões locais defensivas, invariantes e custos.
 
-**Como testar.** Use um checkout limpo em Linux. Execute `make build`, `make run INPUT=...`, os oito testes e os testes de invariantes. Releia o README comparando nomes, caminhos e comandos com o código. Certifique-se de que o resultado redirecionado contém somente as respostas exigidas.
+**Como verificar.** Validado em checkout limpo em **Alpine Linux 3.20** (`GCC 13.2.1`, `GNU Make 4.4.1`) e **Debian Linux 12** (`GCC 12.2.0`, `GNU Make 4.3`): extração de `entrega/jema.zip`, `make build` silencioso, `make run INPUT=...` nos oito testes oficiais (caminhos relativos, com espaços, sem extensão e `make --no-print-directory -C ...`) comparados com `cmp -s` e `diff -u`, além de `make clean && make test` e `make test-sanitizers` (ASan + LeakSanitizer + UBSan) em `trabalhos/graduacao/`.
+
+## O que falta fazer, em ordem
+
+Nenhuma etapa pendente no plano de implementação (`01/09` a `09/09` concluídas).
 
 ## Como comparar os oito pares oficiais
 
